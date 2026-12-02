@@ -34,20 +34,21 @@ RUN LV_CONF=$(find . -maxdepth 5 \( -name "lv_conf.h" -o -name "lv_conf_template
         echo "No lv_conf file found; relying on CFLAGS_EXTRA"; \
     fi
 
-# Build MicroPython cross-compiler and the Unix port (disable btree for musl, disable SDL2)
+# Build MicroPython cross-compiler and the LVGL Unix variant
 RUN make -C mpy-cross -j"$(nproc)" && \
     make -C ports/unix -j"$(nproc)" \
+        VARIANT=lvgl \
         MICROPY_PY_BTREE=0 \
         MICROPY_PY_SDL=0 \
         CFLAGS_EXTRA="-DLV_USE_SDL=0 -DLV_USE_LINUX_FBDEV=1 -DLV_USE_EVDEV=1"
 
-# Locate built binary and strip symbols
-RUN BIN_PATH=$(find ports/unix -maxdepth 2 -type f -name micropython | head -n 1) && \
-    strip "$BIN_PATH" && \
-    cp "$BIN_PATH" /lvpython && \
-    chmod +x /lvpython
+# Strip binary and inspect exported lvgl symbols & variant manifest
+RUN strip ports/unix/build-lvgl/micropython && \
+    cp ports/unix/build-lvgl/micropython /lvpython && \
+    chmod +x /lvpython && \
+    ls -la ports/unix/variants/lvgl && \
+    /lvpython -c "import lvgl as lv; print(dir(lv)[:30])"
 
 # Export stage: contains only /lvpython for clean extraction
 FROM scratch AS export
 COPY --from=builder /lvpython /lvpython
-
